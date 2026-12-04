@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+
 import { connectDatabase, getDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -10,10 +11,13 @@ import { eventsRouter } from "./routes/events.routes.js";
 
 const app = express();
 
+// Hide Express information
 app.disable("x-powered-by");
 
+// Security middleware
 app.use(helmet());
 
+// CORS configuration
 app.use(
   cors({
     origin: env.clientUrl,
@@ -22,8 +26,10 @@ app.use(
   }),
 );
 
+// Request body parser
 app.use(express.json({ limit: "1mb" }));
 
+// API health check
 app.get("/api/health", async (_req, res) => {
   try {
     await getDatabase().command({ ping: 1 });
@@ -37,7 +43,9 @@ app.get("/api/health", async (_req, res) => {
       },
       message: "GoodTogether API is healthy.",
     });
-  } catch {
+  } catch (error) {
+    console.error("Database health check failed:", error);
+
     res.status(503).json({
       success: false,
       status: "unhealthy",
@@ -50,20 +58,31 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
+// Event routes
 app.use("/api/events", eventsRouter);
 
+// Handle unknown routes
 app.use(notFound);
+
+// Global error handler
 app.use(errorHandler);
 
+// Start server
 async function start(): Promise<void> {
-  await connectDatabase();
+  try {
+    // Connect to MongoDB before starting the server
+    await connectDatabase();
 
-  app.listen(env.port, () => {
-    console.log(`GoodTogether API listening on port ${env.port}`);
-  });
+    const port = env.port;
+
+    app.listen(port, "0.0.0.0", () => {
+      console.log(`GoodTogether API listening on port ${port}`);
+      console.log("Environment:", env.nodeEnv);
+    });
+  } catch (error) {
+    console.error("Could not start GoodTogether API:", error);
+    process.exit(1);
+  }
 }
 
-start().catch((error) => {
-  console.error("Could not start the API:", error);
-  process.exit(1);
-});
+start();
